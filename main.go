@@ -8,7 +8,8 @@ import (
 
 func main() {
 	cfg := &config{
-		cache: pokecache.NewCache(5 * time.Second),
+		cache:   pokecache.NewCache(5 * time.Second),
+		pokedex: make(map[string]Pokemon),
 	}
 	startRepl(cfg)
 }

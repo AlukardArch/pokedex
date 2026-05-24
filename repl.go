@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"os"
 	"strings"
@@ -156,6 +157,37 @@ func commandExplore(cfg *config, args ...string) error {
 	return nil
 }
 
+func commandCatch(cfg *config, args ...string) error {
+	if len(args) == 0 {
+		return errors.New("you must provide a pokemon name")
+	}
+	url := "https://pokeapi.co/api/v2/pokemon/" + args[0]
+	var data []byte
+	var pokemon Pokemon
+	resp, err := http.Get(url)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close() //nolint:errcheck
+	data, err = io.ReadAll(resp.Body)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, &pokemon); err != nil {
+		return err
+	}
+	fmt.Printf("Throwing a Pokeball at %s...\n", args[0])
+
+	randomValue := rand.Intn(500)
+	if randomValue > pokemon.BaseExperience {
+		fmt.Printf("%s was caught!\n", pokemon.Name)
+		cfg.pokedex[pokemon.Name] = pokemon
+	} else {
+		fmt.Printf("%s escaped!\n", pokemon.Name)
+	}
+	return nil
+}
+
 func getCommands() map[string]cliCommand {
 	return map[string]cliCommand{
 		"exit": {
@@ -183,6 +215,11 @@ func getCommands() map[string]cliCommand {
 			description: "List of pokemon inhibiting specific area",
 			callback:    commandExplore,
 		},
+		"catch": {
+			name:        "catch",
+			description: "Try to catch a pokemon",
+			callback:    commandCatch,
+		},
 	}
 }
 
@@ -196,6 +233,7 @@ type config struct {
 	Previous *string `json:"previous"`
 	Next     *string `json:"next"`
 	cache    *pokecache.Cache
+	pokedex  map[string]Pokemon
 }
 
 type LocationAreasResponse struct {
@@ -220,4 +258,22 @@ type Encounter struct {
 
 type Monster struct {
 	Name string `json:"name"`
+}
+
+type Pokemon struct {
+	Name           string `json:"name"`
+	BaseExperience int    `json:"base_experience"`
+	Height         int    `json:"height"`
+	Weight         int    `json:"weight"`
+	Stats          []struct {
+		BaseStat int `json:"base_stat"`
+		Stat     struct {
+			Name string `json:"name"`
+		} `json:"stat"`
+	} `json:"stats"`
+	Types []struct {
+		Type struct {
+			Name string `json:"name"`
+		} `json:"type"`
+	} `json:"types"`
 }

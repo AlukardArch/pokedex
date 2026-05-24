@@ -212,6 +212,14 @@ func commandInspect(cfg *config, args ...string) error {
 	return nil
 }
 
+func commandPokedex(cfg *config, args ...string) error {
+	fmt.Println("Your Pokedex:")
+	for pokemon := range cfg.pokedex {
+		fmt.Printf("	- %s\n", pokemon)
+	}
+	return nil
+}
+
 func getCommands() map[string]cliCommand {
 	return map[string]cliCommand{
 		"exit": {
@@ -248,6 +256,11 @@ func getCommands() map[string]cliCommand {
 			name:        "inspect",
 			description: "Get detailed information about pokemon",
 			callback:    commandInspect,
+		},
+		"pokedex": {
+			name:        "pokedex",
+			description: "Shows all caught pokemons",
+			callback:    commandPokedex,
 		},
 	}
 }

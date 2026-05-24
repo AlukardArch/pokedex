@@ -188,6 +188,30 @@ func commandCatch(cfg *config, args ...string) error {
 	return nil
 }
 
+func commandInspect(cfg *config, args ...string) error {
+	if len(args) != 1 {
+		return errors.New("you must provide a pokemon name")
+	}
+	pokemon, ok := cfg.pokedex[args[0]]
+	if ok {
+		fmt.Printf("Name: %s\n", pokemon.Name)
+		fmt.Printf("Height: %d\n", pokemon.Height)
+		fmt.Printf("Weight: %d\n", pokemon.Weight)
+		fmt.Println("Stats:")
+		for _, stat := range pokemon.Stats {
+			fmt.Printf("	-%s:%d\n", stat.Stat.Name, stat.BaseStat)
+		}
+		fmt.Println("Types:")
+		for _, t := range pokemon.Types {
+			fmt.Printf("	- %s\n", t.Type.Name)
+		}
+	} else {
+		fmt.Println("you have not caught that pokemon")
+	}
+
+	return nil
+}
+
 func getCommands() map[string]cliCommand {
 	return map[string]cliCommand{
 		"exit": {
@@ -219,6 +243,11 @@ func getCommands() map[string]cliCommand {
 			name:        "catch",
 			description: "Try to catch a pokemon",
 			callback:    commandCatch,
+		},
+		"inspect": {
+			name:        "inspect",
+			description: "Get detailed information about pokemon",
+			callback:    commandInspect,
 		},
 	}
 }

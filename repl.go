@@ -3,11 +3,14 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"strings"
+
+	"github.com/AlukardArch/pokedexcli/internal/pokecache"
 )
 
 func cleanInput(text string) []string {
@@ -28,7 +31,7 @@ func startRepl(cfg *config) {
 
 		cmd, ok := getCommands()[words[0]]
 		if ok {
-			if err := cmd.callback(cfg); err != nil {
+			if err := cmd.callback(cfg, words[1:]...); err != nil {
 				fmt.Println(err)
 			}
 		} else {
@@ -37,13 +40,13 @@ func startRepl(cfg *config) {
 	}
 }
 
-func commandExit(cfg *config) error {
+func commandExit(cfg *config, args ...string) error {
 	fmt.Println("Closing the Pokedex... Goodbye!")
 	os.Exit(0)
 	return nil
 }
 
-func commandHelp(cfg *config) error {
+func commandHelp(cfg *config, args ...string) error {
 	fmt.Println("Welcome to the Pokedex!")
 	fmt.Println("Usage:")
 	for _, value := range getCommands() {
@@ -52,20 +55,26 @@ func commandHelp(cfg *config) error {
 	return nil
 }
 
-func commandMap(cfg *config) error {
+func commandMap(cfg *config, args ...string) error {
 	url := "https://pokeapi.co/api/v2/location-area"
 	if cfg.Next != nil {
 		url = *cfg.Next
 	}
-	resp, err := http.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close() //nolint:errcheck
+	var data []byte
 	var location LocationAreasResponse
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return err
+	if cachedData, ok := cfg.cache.Get(url); ok {
+		data = cachedData
+	} else {
+		resp, err := http.Get(url)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close() //nolint:errcheck
+		data, err = io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+		cfg.cache.Add(url, data)
 	}
 	if err := json.Unmarshal(data, &location); err != nil {
 		return err
@@ -79,22 +88,29 @@ func commandMap(cfg *config) error {
 	return nil
 }
 
-func commandMapb(cfg *config) error {
+func commandMapb(cfg *config, args ...string) error {
 	if cfg.Previous == nil {
 		fmt.Println("you're on the first page")
 		return nil
 	}
 	url := *cfg.Previous
-	resp, err := http.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close() //nolint:errcheck
+	var data []byte
 	var location LocationAreasResponse
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return err
+	if cachedData, ok := cfg.cache.Get(url); ok {
+		data = cachedData
+	} else {
+		resp, err := http.Get(url)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close() //nolint:errcheck
+		data, err = io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+		cfg.cache.Add(url, data)
 	}
+
 	if err := json.Unmarshal(data, &location); err != nil {
 		return err
 	}
@@ -103,6 +119,39 @@ func commandMapb(cfg *config) error {
 	}
 	cfg.Next = location.Next
 	cfg.Previous = location.Previous
+
+	return nil
+}
+
+func commandExplore(cfg *config, args ...string) error {
+	if len(args) == 0 {
+		return errors.New("you must provide a location name")
+	}
+	url := "https://pokeapi.co/api/v2/location-area/" + args[0]
+	var data []byte
+	var pokemonList PokemonList
+	if cachedData, ok := cfg.cache.Get(url); ok {
+		data = cachedData
+	} else {
+		resp, err := http.Get(url)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close() //nolint:errcheck
+		data, err = io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+		cfg.cache.Add(url, data)
+	}
+	if err := json.Unmarshal(data, &pokemonList); err != nil {
+		return err
+	}
+	fmt.Printf("Exploring %s...\n", args[0])
+	fmt.Println("Found Pokemon:")
+	for _, pokemon := range pokemonList.PokemonEncounters {
+		fmt.Printf(" - %s\n", pokemon.Pokemon.Name)
+	}
 
 	return nil
 }
@@ -129,18 +178,24 @@ func getCommands() map[string]cliCommand {
 			description: "Display the previous 20 locations",
 			callback:    commandMapb,
 		},
+		"explore": {
+			name:        "explore",
+			description: "List of pokemon inhibiting specific area",
+			callback:    commandExplore,
+		},
 	}
 }
 
 type cliCommand struct {
 	name        string
 	description string
-	callback    func(*config) error
+	callback    func(*config, ...string) error
 }
 
 type config struct {
 	Previous *string `json:"previous"`
 	Next     *string `json:"next"`
+	cache    *pokecache.Cache
 }
 
 type LocationAreasResponse struct {
@@ -153,4 +208,16 @@ type LocationAreasResponse struct {
 type Location struct {
 	Name string `json:"name"`
 	URL  string `json:"url"`
+}
+
+type PokemonList struct {
+	PokemonEncounters []Encounter `json:"pokemon_encounters"`
+}
+
+type Encounter struct {
+	Pokemon Monster `json:"pokemon"`
+}
+
+type Monster struct {
+	Name string `json:"name"`
 }

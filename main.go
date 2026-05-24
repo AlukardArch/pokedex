@@ -1,6 +1,14 @@
 package main
 
+import (
+	"time"
+
+	"github.com/AlukardArch/pokedexcli/internal/pokecache"
+)
+
 func main() {
-	cfg := &config{}
+	cfg := &config{
+		cache: pokecache.NewCache(5 * time.Second),
+	}
 	startRepl(cfg)
 }
